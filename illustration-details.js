@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crownTransitionGLSL, getCrownState } from './crown-transition.js';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.7';
 
 // Shared by particles, veils and luminous ribbon surfaces so their silhouettes agree.
 export const treeShapeGLSL = /* glsl */`

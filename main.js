@@ -3,9 +3,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGestures } from './gestures.js';
-import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js';
-import { crownTransitionGLSL, getCrownState } from './crown-transition.js';
+import { startGestures } from './gestures.js?v=1.7';
+import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=1.7';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.7';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });

@@ -3,6 +3,7 @@ import hashlib
 import json
 import pathlib
 import re
+import urllib.parse
 
 root = pathlib.Path(__file__).resolve().parents[1]
 html = (root / 'index.html').read_text(encoding='utf-8')
@@ -18,6 +19,7 @@ def check_module(path):
     checked.add(path)
     source = path.read_text(encoding='utf-8')
     for spec in re.findall(r'(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)[\'"]([^\'"]+)[\'"]', source):
+        spec = urllib.parse.urlsplit(spec).path
         if spec.startswith('.'):
             target = path.parent / spec
         elif spec in imports:
