@@ -3,9 +3,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGestures } from './gestures.js?v=1.8';
-import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=1.8';
-import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.8';
+import { startGestures } from './gestures.js?v=1.9';
+import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=1.9';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9';
+import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
+import { createBigBang } from './big-bang.js?v=1.9';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -16,15 +18,15 @@ const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .1, 220);
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), .80, .40, .65); composer.addPass(bloom); composer.addPass(new OutputPass());
-const uniforms = { uTime: { value: 0 }, uHeight: { value: innerHeight * renderer.getPixelRatio() }, uGain: { value: 1 } };
+const uniforms = { uTime: { value: 0 }, uElapsed: { value: 0 }, uHeight: { value: innerHeight * renderer.getPixelRatio() }, uGain: { value: 1 } };
 
 // Sparse, procedural deep-space clouds. The black clear colour stays visible
 // between the clouds; this is a three-dimensional sky, not a video or image.
 const nebula = new THREE.Mesh(new THREE.SphereGeometry(105,24,16),new THREE.ShaderMaterial({
- uniforms:{uTime:uniforms.uTime},side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.AdditiveBlending,
+ uniforms:{uTime:uniforms.uTime,uElapsed:uniforms.uElapsed},side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.AdditiveBlending,
  vertexShader:`varying vec3 vSky;void main(){vSky=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:/* glsl */`
- uniform float uTime;varying vec3 vSky;
+ uniform float uTime;uniform float uElapsed;varying vec3 vSky;
  float hash(vec3 p){p=fract(p*.3183099+vec3(.11,.29,.47));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
  float noise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
@@ -41,7 +43,7 @@ const nebula = new THREE.Mesh(new THREE.SphereGeometry(105,24,16),new THREE.Shad
   vec3 colour=mix(vec3(.16,.08,.32),vec3(.08,.20,.38),smoothstep(.42,.7,cold));
   float warm=pow(smoothstep(.43,.76,fbm(p*1.4+vec3(3.,11.,8.))),3.);
   colour=mix(colour,vec3(.40,.20,.07),warm*.65);
-  float reveal=smoothstep(.8,5.,uTime);
+  float reveal=smoothstep(.8,5.,uTime)*smoothstep(.32,1.,uElapsed);
   vec3 radiance=colour*(density*.24+pow(density,2.)*.30)*reveal;
   gl_FragColor=vec4(radiance,1.);
  }`
@@ -55,6 +57,7 @@ ${ribbonShapeGLSL}
 ${crownTransitionGLSL}
 attribute vec4 aSeed;
 uniform float uTime;
+uniform float uElapsed;
 uniform float uHeight;
 uniform float uKind;
 varying vec3 vColor;
@@ -78,13 +81,16 @@ void main(){
    float galR=.15+pow(b,.7)*8.5;
    float galAngle=floor(c*3.)*2.094+log(galR+.35)*3.2+t*.20+(a-PI)*.17;
    vec3 galaxy=vec3(cos(galAngle)*galR,-sin(galAngle)*galR*.38+(c-.5)*.22,sin(galAngle)*galR);
-   float burst=max(0.,t-1.9); float rr=(1.-exp(-burst*1.6))*(1.+b*15.);
+   float burst=max(0.,uElapsed-.32); float rr=(1.-exp(-burst*3.8))*(1.2+pow(b,.55)*24.);
    vec3 explosion=normalize(vec3(cos(a)*sqrt(1.-pow(c*2.-1.,2.)),c*2.-1.,sin(a)*sqrt(1.-pow(c*2.-1.,2.))))*rr;
    p=mix(explosion,galaxy,ease(3.8,6.0,t)); p=mix(p,tree,ease(6.3,10.8,t));
    vec3 galaxyColour=mix(gold,vec3(.65,.47,1.),smoothstep(.02,.42,b));
+   vec3 blastColour=mix(vec3(.58,.42,1.1),silver,q);
+   galaxyColour=mix(blastColour,galaxyColour,ease(3.8,6.,t));
    vColor=mix(galaxyColour,vColor,ease(6.3,10.8,t));
-   p*=ease(.6,2.5,t); alpha=mix(.45,.72,ease(7.,11.,t))*(.48+.52*pow(sin(q*147.+t*(.65+c))*.5+.5,3.));
-   alpha*=ease(.1,1.9,t)*mix(1.,.66,ease(6.3,10.8,t)); size=mix(mix(.020,.012,ease(6.3,10.8,t)),.032,pow(q,12.)); vStar=step(.995,q);
+   alpha=mix(.45,.72,ease(7.,11.,t))*(.48+.52*pow(sin(q*147.+t*(.65+c))*.5+.5,3.));
+   alpha*=ease(.32,.43,uElapsed)*mix(2.8,1.,ease(3.8,6.,t))*mix(1.,.66,ease(6.3,10.8,t));
+   size=mix(mix(.050,.012,ease(6.3,10.8,t)),.032,pow(q,12.)); vStar=step(.995,q);
  }else if(uKind<1.5){
    float flight=crownFlight(t),gather=crownGather(t),spread=crownSpread(t),flash=crownFlash(t);
    float h=max(0.,flight-b*mix(.26,.07,flight)),ribbon=floor(c*2.);
@@ -109,7 +115,7 @@ void main(){
    alpha=ease(11.85,13.,t)*(.07+q*.20); vColor=mix(vec3(.45,.23,.95),vec3(.65,.8,1.),c); size=.009+q*.018;
  }else if(uKind<4.5){
    float r=18.+b*64.; p=vec3(cos(a)*r,(c-.5)*r*1.5,sin(a)*r);
-   alpha=.10+q*.35; vColor=mix(vec3(.29,.25,.38),silver,c); vColor=mix(vColor,gold,step(.97,b)*.5); size=.016+pow(q,13.)*.10; vStar=step(.995,q);
+   alpha=(.10+q*.35)*ease(.32,1.,uElapsed); vColor=mix(vec3(.29,.25,.38),silver,c); vColor=mix(vColor,gold,step(.97,b)*.5); size=.016+pow(q,13.)*.10; vStar=step(.995,q);
  }else if(uKind<5.5){
    float r=.06+pow(b,2.)*.76; float ang=a+t*.35;
    p=vec3(cos(ang)*r,6.65+(c-.5)*.04,sin(ang)*r); alpha=ease(13.1,14.5,t)*(.10+.25*q); size=.014; vColor=mix(violet,silver,c);vColor=mix(vColor,gold,step(.94,q)*.6);
@@ -177,6 +183,7 @@ for(let layer=0;layer<6;layer++){
 }
 
 const illustrationDetails=createIllustrationDetails(world,uniforms.uTime);
+const bigBang=createBigBang(world,uniforms.uElapsed);
 // Transparent, hollow top orb; the internal galaxy remains visible.
 const orb=new THREE.Mesh(new THREE.SphereGeometry(.86,48,32),new THREE.ShaderMaterial({
  uniforms:{uTime:uniforms.uTime},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
@@ -188,7 +195,7 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-1.8-descending-ribbons',crown:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-1.9-big-bang',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
@@ -198,14 +205,20 @@ if(inspect&&params.has('time')){
 const actions={pause(){runtime.paused=!runtime.paused;},replay(){runtime.time=0;runtime.paused=false;},rotate(dx,dy){targetYaw+=dx;targetPitch=THREE.MathUtils.clamp(targetPitch+dy,-.6,.6);},zoom(dy){targetZoom=THREE.MathUtils.clamp(targetZoom+dy,-8,12);}};
 function render(dt){
  if(holdTime!==null)runtime.time=holdTime; else if(!runtime.paused)runtime.time+=dt;
- const t=runtime.time; uniforms.uTime.value=t;
+ const elapsed=runtime.time,t=getSceneTime(elapsed);runtime.sceneTime=t;
+ uniforms.uTime.value=t;uniforms.uElapsed.value=elapsed;
  const f=1-Math.exp(-dt*6); runtime.yaw=THREE.MathUtils.lerp(runtime.yaw,targetYaw,f);runtime.pitch=THREE.MathUtils.lerp(runtime.pitch,targetPitch,f);runtime.zoom=THREE.MathUtils.lerp(runtime.zoom,targetZoom,f);
  const reveal=THREE.MathUtils.smoothstep(t,6,13); const orbit=.20*Math.sin(t*.10)*(1-THREE.MathUtils.smoothstep(t,13,15));
  const distance=THREE.MathUtils.lerp(25,24.,reveal)+runtime.zoom;
  camera.position.set(Math.sin(orbit+runtime.yaw)*distance,3.1+runtime.pitch*12,Math.cos(orbit+runtime.yaw)*distance);
  camera.lookAt(0,THREE.MathUtils.lerp(0,.85,reveal),0);
  world.rotation.y=.08*Math.sin(t*.06); world.rotation.z=.012*Math.sin(t*.11);
- const burst=Math.exp(-Math.pow((t-2.1)/.45,2));coreGlow.material.opacity=.06+burst*.85;coreGlow.scale.setScalar(.5+burst*4);coreStreak.material.opacity=burst*.65;
+ const intro=getIntroState(elapsed);runtime.intro=intro;
+ coreGlow.material.opacity=.06+intro.flash*1.4+intro.afterglow*.35;
+ coreGlow.scale.setScalar(.12+intro.flash*5.+intro.afterglow*2.);
+ coreStreak.material.opacity=intro.flash*.9+intro.afterglow*.25;
+ coreStreak.scale.set(2.+intro.flash*16.,.055+intro.flash*.08,1);
+ bigBang.update(elapsed);
  const crown=getCrownState(t);runtime.crown=crown;
  orb.position.y=crown.centerY;orb.scale.setScalar(Math.max(.0001,crown.spread));
  topGlow.position.y=topStreak.position.y=crown.centerY;
