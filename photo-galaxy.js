@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { baseGalaxyMaterial } from './illustration-details.js?v=2.1';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();
   group.position.y = 6.65;
   group.visible = false;
   scene.add(group);
+  const disk = new THREE.Mesh(new THREE.CircleGeometry(4.65,160),baseGalaxyMaterial({value:0},true));
+  group.add(disk);
   const nodes = [];
   const points = [];
   const colors = [];
@@ -18,14 +21,14 @@ export function createPhotoGalaxy(scene) {
     const phase = arm * Math.PI / 2;
     for (let i = 0; i < 5500; i++) {
       const radius = .18 + random() * 4.4;
-      const angle = phase + radius * 1.19 + (random() - .5) * .47;
+      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5 + (random() - .5) * .47;
       points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * .28);
       color.setHSL(.73 + random() * .075, .83, .30 + random() ** 3 * .56);
       colors.push(color.r, color.g, color.b);
     }
     for (let i = 0; i < 7; i++) {
       const radius = .8 + i * .49;
-      const angle = phase + radius * 1.19;
+      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5;
       const node = new THREE.Mesh(new THREE.SphereGeometry(.072, 12, 8), new THREE.MeshBasicMaterial({color: 0xb693ff}));
       node.position.set(radius * Math.cos(angle), radius * Math.sin(angle), .19);
       group.add(node);
@@ -49,7 +52,7 @@ export function createPhotoGalaxy(scene) {
     map,vertexColors:true,size:.073,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,
   })));
   const core = new THREE.Sprite(new THREE.SpriteMaterial({map,color:0xb375ff,blending:THREE.AdditiveBlending,depthWrite:false}));
-  core.scale.setScalar(2.2);
+  core.scale.setScalar(1.4);
   group.add(core);
 
   const image = new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false,depthWrite:false}));
@@ -78,7 +81,8 @@ export function createPhotoGalaxy(scene) {
     reset(){open=false;selected=0;turn=swipe=0;},
     update(amount,camera,time){
       group.visible=amount>.02;
-      group.scale.setScalar(THREE.MathUtils.lerp(.14,1,amount));
+      group.scale.setScalar(THREE.MathUtils.lerp(.18,2.55,amount));
+      group.rotation.x=-.36;
       group.rotation.z=turn+time*.025;
       group.updateMatrixWorld(true);
       nodes.forEach((node,index)=>{
