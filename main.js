@@ -3,13 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGestures } from './gestures.js?v=2.2';
+import { startGestures } from './gestures.js?v=2.8';
 import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=2.7';
 import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9';
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
 import { createBigBang } from './big-bang.js?v=1.9';
 
-import { createPhotoGalaxy } from './photo-galaxy.js?v=2.7';
+import { createPhotoGalaxy } from './photo-galaxy.js?v=2.8';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -198,7 +198,7 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.7-photo-galaxy',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.8-photo-galaxy',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
@@ -295,15 +295,35 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();r
 if(inspect && params.get('camera')==='0'){
  runtime.camera='disabled-for-inspection';
 }else{
+ let retryTimer, retries=0;
+ let retryable=false;
  const connectCamera=()=>{
   if(!['not-started','unavailable','inference-error'].includes(runtime.camera))return;
+  clearTimeout(retryTimer);
   startGestures(actions,data=>{
    Object.assign(runtime,data);
+   if(data.camera){
+    retryable=Boolean(data.retryable);
+    if(data.camera==='ready'){
+     // Reset the retry budget only after sustained capture.
+     clearTimeout(retryTimer);
+     retryTimer=setTimeout(()=>{retries=0;},15000);
+    }else if(retryable&&!document.hidden&&retries<3){
+     clearTimeout(retryTimer);
+     retryTimer=setTimeout(connectCamera,1000*2**retries++);
+    }
+   }
    if(data.error)console.warn('Gesture controller:',data.error);
   });
  };
  // A click supplies browser activation if autoplay or the initial request was blocked.
- addEventListener('click',connectCamera);
+ addEventListener('click',()=>{retries=0;connectCamera();});
+ addEventListener('visibilitychange',()=>{
+  if(document.hidden)clearTimeout(retryTimer);
+  else if(retryable){retries=0;connectCamera();}
+ });
+ addEventListener('pagehide',()=>{clearTimeout(retryTimer);runtime.camera='not-started';});
+ addEventListener('pageshow',event=>{if(event.persisted)connectCamera();});
  connectCamera();
 }
 if(inspect){

@@ -39,16 +39,18 @@ export async function startGestures(actions, report) {
     if (stopped) { recognizer.close(); return stop; }
     report({ camera: 'ready', tracking: false, error: null });
     stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-      report({ camera: 'unavailable', tracking: false, error: 'Camera stream ended.' });
       stop();
+      report({ camera: 'unavailable', tracking: false, retryable: true, error: 'Camera stream ended.' });
     }, { once: true });
     let last = -1;
+    let lastFrameAt = performance.now();
     const detect = () => {
       if (stopped) return;
-      if (document.hidden) { state.reset(); timer = setTimeout(detect, 200); return; }
+      if (document.hidden) { state.reset(); lastFrameAt=performance.now(); timer = setTimeout(detect, 200); return; }
       try {
         if (video.readyState >= 2 && last !== video.currentTime) {
           last = video.currentTime;
+          lastFrameAt=performance.now();
           const now = performance.now(), result = recognizer.recognizeForVideo(video, now), hand = result.landmarks[0];
           let pose = result.gestures[0]?.[0]?.score >= .6 ? result.gestures[0][0].categoryName : 'None';
           if (hand && pose !== 'Closed_Fist' && pose !== 'Victory') {
@@ -57,11 +59,13 @@ export async function startGestures(actions, report) {
             if (gap < (state.pose === 'Pinch' ? .42 : .28)) pose = 'Pinch';
           }
           state.update(pose, hand, now); report({ tracking: !!hand, pose });
+        } else if (performance.now()-lastFrameAt>4000) {
+          throw new Error('Camera stopped delivering frames.');
         }
         timer = setTimeout(detect, 45);
-      } catch (error) { report({ camera: 'inference-error', error: String(error), tracking: false }); stop(); }
+      } catch (error) { stop(); report({ camera: 'inference-error', error: String(error), tracking: false, retryable: true }); }
     };
     detect();
-  } catch (error) { report({ camera: 'unavailable', error: String(error), tracking: false }); stop(); }
+  } catch (error) { if(stopped)return stop; stop(); report({ camera: 'unavailable', error: String(error), tracking: false, retryable: ['NotReadableError','AbortError'].includes(error.name) }); }
   return stop;
 }

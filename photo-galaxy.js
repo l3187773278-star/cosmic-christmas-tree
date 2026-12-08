@@ -82,7 +82,7 @@ export function createPhotoGalaxy(scene) {
     reset(){open=false;selected=0;swipe=0;},
     update(amount,camera,time){
       group.visible=amount>.02;
-      group.scale.setScalar(THREE.MathUtils.lerp(.16,4.65,amount));
+      group.scale.setScalar(THREE.MathUtils.lerp(.16,5.45,amount));
       group.rotation.x=-Math.PI/2+.13;
       group.rotation.z=turn+time*.025;
       group.updateMatrixWorld(true);
