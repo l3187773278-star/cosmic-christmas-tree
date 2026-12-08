@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.7';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.8';
 
 // Shared by particles, veils and luminous ribbon surfaces so their silhouettes agree.
 export const treeShapeGLSL = /* glsl */`
@@ -101,7 +101,7 @@ function baseGalaxyMaterial(time){
 
 export function createIllustrationDetails(world,time){
  const ribbonGeometry=new THREE.PlaneGeometry(1,1,14,320);
- for(let layer=0;layer<2;layer++){
+ for(let layer=0;layer<3;layer++){
   const material=new THREE.ShaderMaterial({uniforms:{uTime:time,uLayer:{value:layer}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
    vertexShader:`${ribbonShapeGLSL}
     uniform float uTime;uniform float uLayer;varying vec2 vUv;
@@ -113,14 +113,18 @@ export function createIllustrationDetails(world,time){
      float across=vUv.x-.5,edge=pow(max(0.,1.-abs(across)*2.),.7);
      float thread=pow(.5+.5*sin(vUv.x*120.+sin(vUv.y*30.-uTime)*1.7),9.);
      float core=exp(-across*across*110.);
-     float flow=.72+.28*sin(vUv.y*27.-uTime*.6+uLayer*2.);
-     float travelling=pow(.5+.5*sin(vUv.y*48.-uTime*1.2+vUv.x*6.),8.);
+     float direction=mix(-1.,1.,step(14.5,uTime));
+     float flow=.72+.28*sin(vUv.y*27.+direction*uTime*.6+uLayer*2.);
+     float travelling=pow(.5+.5*sin(vUv.y*48.+direction*uTime*1.2+vUv.x*6.),8.);
      float spectral=.5+.5*sin(vUv.y*31.+uLayer*2.4);
      vec3 rim=mix(vec3(.66,.24,1.1),vec3(.28,.74,1.18),spectral);
      rim=mix(rim,vec3(1.35,.86,.43),pow(.5+.5*cos(vUv.y*43.+uLayer),12.)*.45);
      vec3 col=mix(rim,vec3(1.25,1.08,1.40),core*.65);
-     float fade=crownRibbonLight(vUv.y,uTime)*smoothstep(0.,.015,vUv.y);
-     gl_FragColor=vec4(col*(1.+crownFlash(uTime)),edge*(.09+thread*.14+core*.09+travelling*.035)*flow*fade);
+     float ascent=crownRibbonLight(vUv.y,uTime)*(1.-step(1.5,uLayer));
+     float wrapped=crownWrapLight(vUv.y,uTime,uLayer);
+     float fade=(ascent+wrapped)*smoothstep(0.,.015,vUv.y);
+     float leading=crownWrapHead(vUv.y,uTime,uLayer)*step(14.5,uTime);
+     gl_FragColor=vec4(col*(1.+crownFlash(uTime)+leading*.35),edge*(.09+thread*.14+core*.09+travelling*.035)*flow*fade);
     }`
   });
   world.add(new THREE.Mesh(ribbonGeometry,material));
