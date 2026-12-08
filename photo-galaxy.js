@@ -36,6 +36,43 @@ export function createPhotoGalaxy(scene) {
     }
 
   }
+  const planetCount=128;
+  const planetSeeds=new Float32Array(planetCount);
+  const planetGeometry=new THREE.SphereGeometry(1,24,16);
+  planetGeometry.setAttribute('aPlanet',new THREE.InstancedBufferAttribute(planetSeeds,1));
+  const planets=new THREE.InstancedMesh(planetGeometry,new THREE.ShaderMaterial({
+    vertexShader:`
+      attribute float aPlanet; varying float vPlanet; varying vec3 vSurface;
+      void main(){
+        vSurface=normal;vPlanet=aPlanet;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying float vPlanet; varying vec3 vSurface;
+      void main(){
+        vec3 n=normalize(vSurface);
+        float band=.5+.5*sin(n.y*31.+sin(n.x*8.+vPlanet*9.)*.9+n.z*3.);
+        float terrain=.5+.5*sin(n.x*19.+sin(n.y*24.)*2.)*cos(n.z*31.);
+        vec3 cold=mix(vec3(.14,.31,.66),vec3(.47,.23,.72),fract(vPlanet*3.9));
+        vec3 warm=mix(vec3(.48,.22,.14),vec3(.88,.63,.38),fract(vPlanet*5.3));
+        vec3 surface=mix(cold,warm,step(.55,vPlanet));
+        float detail=mix(terrain,band,step(.38,vPlanet));
+        float light=.11+.89*max(0.,dot(n,normalize(vec3(-.64,-.25,.72))));
+        gl_FragColor=vec4(surface*(.45+detail*.65)*light,1.);
+      }`,
+  }),planetCount);
+  planets.frustumCulled=false;
+  const planetTransform=new THREE.Object3D();
+  const planetOrbits=Array.from({length:planetCount},(_,index)=>{
+    const arm=index%4,slot=Math.floor(index/4);
+    const radius=.13+4.38*(slot/31)**1.45;
+    const angle=-arm*Math.PI/2-Math.log(radius*6.25/4.65+.4)*3.5+(random()-.5)*.22;
+    planetSeeds[index]=random();
+    return {radius,angle,size:.008+random()**2*.025,height:.22+random()*.18};
+  });
+  group.add(planets);
+  let planetScale=-1;
+
   const glow = document.createElement('canvas');
   glow.width = glow.height = 64;
   const ctx = glow.getContext('2d');
@@ -86,7 +123,20 @@ export function createPhotoGalaxy(scene) {
       const previousRadiusScale = 5.45;
       const size = THREE.MathUtils.lerp(.16,previousRadiusScale,amount);
       const diskScale=size*THREE.MathUtils.lerp(1,20,amount**2);
-      group.scale.set(diskScale,diskScale,Math.min(diskScale,15));
+      const depthScale=Math.min(diskScale,15);
+      group.scale.set(diskScale,diskScale,depthScale);
+      planets.visible=amount>.12;
+      if(planets.visible&&diskScale!==planetScale){
+        planetScale=diskScale;
+        const emergence=THREE.MathUtils.smoothstep(amount,.12,.50);
+        planetOrbits.forEach(({radius,angle,size,height},index)=>{
+          planetTransform.position.set(radius*Math.cos(angle),radius*Math.sin(angle),height);
+          planetTransform.scale.set(size*emergence,size*emergence,size*emergence*diskScale/depthScale);
+          planetTransform.updateMatrix();
+          planets.setMatrixAt(index,planetTransform.matrix);
+        });
+        planets.instanceMatrix.needsUpdate=true;
+      }
       core.scale.setScalar(1.22/(1+amount*2));
       group.rotation.x=-Math.PI/2+.13;
       group.rotation.z=turn+time*.025;
