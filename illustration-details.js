@@ -67,9 +67,9 @@ function starTexture(){
 // do not get washed out when the broad outer spiral arms are intensified.
 export function baseGalaxyMaterial(time, photo=false){
  return new THREE.ShaderMaterial({uniforms:{uTime:time,uPhoto:{value:Number(photo)}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
-  vertexShader:`varying vec2 vUv;void main(){vUv=uv;vec3 p=position;float r=length(uv-.5)*2.;p.z+=sin(r*26.-position.x*.7)*.035*r;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+  vertexShader:`varying vec2 vUv;varying float vNear;void main(){vUv=uv;vec3 p=position;float r=length(uv-.5)*2.;p.z+=sin(r*26.-position.x*.7)*.035*r;vec4 mv=modelViewMatrix*vec4(p,1.);vNear=mv.z-modelViewMatrix[3].z;gl_Position=projectionMatrix*mv;}`,
   fragmentShader:/* glsl */`
-   uniform float uTime;uniform float uPhoto;varying vec2 vUv;
+   uniform float uTime;uniform float uPhoto;varying vec2 vUv;varying float vNear;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
    void main(){
@@ -94,7 +94,13 @@ export function baseGalaxyMaterial(time, photo=false){
     vec3 col=mix(violet,silver,clamp(arm*.72+filaments*.30+knots*.40,0.,1.));
     col=mix(col,mix(gold,vec3(1.55,.91,2.0),uPhoto),core*.90);
     float reveal=smoothstep(4.,8.,uTime),gain=mix(1.15,1.85,smoothstep(6.3,10.8,uTime));
-    gl_FragColor=vec4(col,(density*gain+halo+core*.34)*(mix(reveal,1.,uPhoto)));
+    float nearSide=smoothstep(-12.,14.,vNear);
+    float broadCloud=pow(max(0.,cos(phase-.24)),2.4);
+    float wisps=noise(p*31.+cloud*4.);
+    float clouds=broadCloud*envelope*(.15+.36*cloud)*smoothstep(.16,.78,wisps);
+    float photoLight=(density*(1.25+nearSide*.95)+clouds*(.55+nearSide*.75)+halo+core*.52);
+    vec3 photoColor=mix(col,vec3(.61,.34,1.38),broadCloud*.32);
+    gl_FragColor=vec4(mix(col,photoColor,uPhoto),mix((density*gain+halo+core*.34)*reveal,photoLight,uPhoto));
    }`
  });
 }

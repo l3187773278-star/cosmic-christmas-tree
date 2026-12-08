@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseGalaxyMaterial } from './illustration-details.js?v=2.1';
+import { baseGalaxyMaterial } from './illustration-details.js?v=2.5';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();
@@ -26,11 +26,12 @@ export function createPhotoGalaxy(scene) {
   }
   for (let arm = 0; arm < 4; arm++) {
     const phase = arm * Math.PI / 2;
-    for (let i = 0; i < 5500; i++) {
-      const radius = .18 + random() * 4.4;
-      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5 + (random() - .5) * .47;
-      points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * .28);
-      color.setHSL(.73 + random() * .075, .83, .30 + random() ** 3 * .56);
+    for (let i = 0; i < 10500; i++) {
+      const radius = .18 + Math.sqrt(random()) * 4.65;
+      const drift = random();
+      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5 + (random() - .5) * (.27 + drift ** 4 * 1.3);
+      points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * (.25 + drift ** 4 * .85));
+      color.setHSL(.73 + random() * .075, .83, .23 + random() ** 4 * .67);
       colors.push(color.r, color.g, color.b);
     }
 
@@ -49,10 +50,10 @@ export function createPhotoGalaxy(scene) {
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   group.add(new THREE.Points(geometry,new THREE.PointsMaterial({
-    map,vertexColors:true,size:.073,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,
+    map,vertexColors:true,size:.080,transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending,
   })));
   const core = new THREE.Sprite(new THREE.SpriteMaterial({map,color:0xb375ff,blending:THREE.AdditiveBlending,depthWrite:false}));
-  core.scale.setScalar(1.4);
+  core.scale.setScalar(1.75);
   group.add(core);
 
   const image = new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false,depthWrite:false}));
