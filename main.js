@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { startGestures } from './gestures.js';
 import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -51,6 +52,7 @@ function random() { seed = (Math.imul(seed,1664525)+1013904223) >>> 0; return se
 const vertex = /* glsl */`
 ${treeShapeGLSL}
 ${ribbonShapeGLSL}
+${crownTransitionGLSL}
 attribute vec4 aSeed;
 uniform float uTime;
 uniform float uHeight;
@@ -84,12 +86,18 @@ void main(){
    p*=ease(.6,2.5,t); alpha=mix(.45,.72,ease(7.,11.,t))*(.48+.52*pow(sin(q*147.+t*(.65+c))*.5+.5,3.));
    alpha*=ease(.1,1.9,t)*mix(1.,.66,ease(6.3,10.8,t)); size=mix(mix(.020,.012,ease(6.3,10.8,t)),.032,pow(q,12.)); vStar=step(.995,q);
  }else if(uKind<1.5){
-   float h=b, ribbon=floor(c*2.);
-   p=ribbonPoint(h,(c*2.-ribbon)-.5,ribbon,t);p+=vec3(cos(a),sin(a),sin(a*.7))*.018;
+   float flight=crownFlight(t),gather=crownGather(t),spread=crownSpread(t),flash=crownFlash(t);
+   float h=max(0.,flight-b*mix(.26,.07,flight)),ribbon=floor(c*2.);
+   vec3 strip=ribbonPoint(h,(c*2.-ribbon)-.5,ribbon,t);
+   strip+=vec3(cos(a),sin(a),sin(a*.7))*.018*(1.-gather);
+   p=mix(strip,crownApex(),gather)+crownParticle(a,b,t)-crownApex();
    float spectral=.5+.5*sin(h*31.+ribbon*2.4);
    vec3 fringe=mix(vec3(.45,.16,.90),vec3(.22,.64,1.),spectral);
    fringe=mix(fringe,vec3(1.,.48,.26),pow(.5+.5*sin(h*53.+t*.1),16.)*.65);
-   vColor=mix(fringe,silver,smoothstep(.55,.96,q)*.60)*(.95+q*.50); alpha=ease(7.,10.5,t)*(.30+q*.35); size=.029+q*.024;
+   vColor=mix(fringe,silver,smoothstep(.55,.96,q)*.60+flash*.35)*(.95+q*.50+flash*1.2);
+   float settled=ease(13.1,14.5,t);
+   alpha=ease(7.2,7.6,t)*mix(.13+q*.18,.025+q*.025,settled)*(1.+flash*.65);
+   size=mix(.022+q*.018,.009+q*.012,spread);
    vStar=step(.991,q);
  }else if(uKind<2.5){
    float r=pow(b,.7)*6.2, ang=floor(c*3.)*2.094+log(r+.4)*3.5+t*.065+(a-PI)*.16;
@@ -97,15 +105,14 @@ void main(){
    p=vec3(cos(ang)*r,diskY-sin(ang)*r*tilt+(c-.5)*(.10+.10*b),sin(ang)*r); alpha=ease(4.,8.,t)*pow(1.-b,.40)*(.35+.65*q)*mix(1.,1.35,settle);
    vColor=mix(vec3(.32,.12,.60),vec3(.75,.55,.98),q); vColor=mix(vColor,gold,step(.985,q)*.8); size=.016+q*.022;vStar=step(.997,q);
  }else if(uKind<3.5){
-   float lat=acos(b*2.-1.), r=.82+.018*sin(a*11.+t*.7); float ang=a+t*.3;
-   p=vec3(sin(lat)*cos(ang),cos(lat),sin(lat)*sin(ang))*r+vec3(0.,6.65,0.);
-   alpha=ease(10.,12.,t)*(.07+q*.20); vColor=mix(vec3(.45,.23,.95),vec3(.65,.8,1.),c); size=.009+q*.018;
+   p=crownParticle(a,b,t);
+   alpha=ease(11.85,13.,t)*(.07+q*.20); vColor=mix(vec3(.45,.23,.95),vec3(.65,.8,1.),c); size=.009+q*.018;
  }else if(uKind<4.5){
    float r=18.+b*64.; p=vec3(cos(a)*r,(c-.5)*r*1.5,sin(a)*r);
    alpha=.10+q*.35; vColor=mix(vec3(.29,.25,.38),silver,c); vColor=mix(vColor,gold,step(.97,b)*.5); size=.016+pow(q,13.)*.10; vStar=step(.995,q);
  }else{
    float r=.06+pow(b,2.)*.76; float ang=a+t*.35;
-   p=vec3(cos(ang)*r,6.65+(c-.5)*.04,sin(ang)*r); alpha=ease(10.,12.,t)*(.10+.25*q); size=.014; vColor=mix(violet,silver,c);vColor=mix(vColor,gold,step(.94,q)*.6);
+   p=vec3(cos(ang)*r,6.65+(c-.5)*.04,sin(ang)*r); alpha=ease(13.1,14.5,t)*(.10+.25*q); size=.014; vColor=mix(violet,silver,c);vColor=mix(vColor,gold,step(.94,q)*.6);
  }
  vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
  gl_PointSize=clamp(size*uHeight/max(1.,-mv.z),.65,12.); vAlpha=alpha;
@@ -165,15 +172,20 @@ const illustrationDetails=createIllustrationDetails(world,uniforms.uTime);
 const orb=new THREE.Mesh(new THREE.SphereGeometry(.86,48,32),new THREE.ShaderMaterial({
  uniforms:{uTime:uniforms.uTime},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
  vertexShader:`varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
- fragmentShader:`uniform float uTime;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),3.);float a=smoothstep(10.,12.,uTime);gl_FragColor=vec4(vec3(.45,.6,1.),f*.23*a);}`
+ fragmentShader:`uniform float uTime;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),3.);float a=smoothstep(12.25,13.7,uTime);gl_FragColor=vec4(vec3(.45,.6,1.),f*.23*a);}`
 })); orb.position.y=6.65; world.add(orb);
 
 function glowTexture(){const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');const g=ctx.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,250,239,1)');g.addColorStop(.05,'rgba(212,213,255,.9)');g.addColorStop(.22,'rgba(112,105,255,.2)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);}
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-1.6-github-pages'};
+const runtime={time:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-1.7-ribbon-to-orb',crown:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
+// Deterministic screenshots work without a browser debugger connection.
+if(inspect&&params.has('time')){
+ const requestedTime=Number(params.get('time'));
+ if(Number.isFinite(requestedTime))holdTime=Math.max(0,requestedTime);
+}
 const actions={pause(){runtime.paused=!runtime.paused;},replay(){runtime.time=0;runtime.paused=false;},rotate(dx,dy){targetYaw+=dx;targetPitch=THREE.MathUtils.clamp(targetPitch+dy,-.6,.6);},zoom(dy){targetZoom=THREE.MathUtils.clamp(targetZoom+dy,-8,12);}};
 function render(dt){
  if(holdTime!==null)runtime.time=holdTime; else if(!runtime.paused)runtime.time+=dt;
@@ -185,7 +197,13 @@ function render(dt){
  camera.lookAt(0,THREE.MathUtils.lerp(0,.85,reveal),0);
  world.rotation.y=.08*Math.sin(t*.06); world.rotation.z=.012*Math.sin(t*.11);
  const burst=Math.exp(-Math.pow((t-2.1)/.45,2));coreGlow.material.opacity=.06+burst*.85;coreGlow.scale.setScalar(.5+burst*4);coreStreak.material.opacity=burst*.65;
- topGlow.material.opacity=THREE.MathUtils.smoothstep(t,10,12)*.10;topStreak.material.opacity=THREE.MathUtils.smoothstep(t,10,12)*.13;
+ const crown=getCrownState(t);runtime.crown=crown;
+ orb.position.y=crown.centerY;orb.scale.setScalar(Math.max(.0001,crown.spread));
+ topGlow.position.y=topStreak.position.y=crown.centerY;
+ topGlow.material.opacity=crown.flash*.95+crown.galaxy*.10;
+ topGlow.scale.setScalar(.55+crown.flash*2.5+crown.spread*.45);
+ topStreak.material.opacity=crown.flash*.75+crown.galaxy*.13;
+ topStreak.scale.set(3.+crown.flash*2.,.07+crown.flash*.035,1);
  illustrationDetails.update(t);
  composer.render();runtime.frames++;
 }

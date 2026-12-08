@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crownTransitionGLSL, getCrownState } from './crown-transition.js';
 
 // Shared by particles, veils and luminous ribbon surfaces so their silhouettes agree.
 export const treeShapeGLSL = /* glsl */`
@@ -42,7 +43,7 @@ function galaxyMaterial(time, small=false){
     vec3 lavender=mix(vec3(.37,.14,.80),vec3(.70,.65,1.25),arms);
     vec3 gold=vec3(1.8,1.05,.46);
     vec3 col=mix(lavender,gold,core*.85);
-    float reveal=smoothstep(mix(4.,10.,uSmall),mix(8.,12.,uSmall),uTime);
+    float reveal=smoothstep(mix(4.,13.1,uSmall),mix(8.,14.5,uSmall),uTime);
     gl_FragColor=vec4(col,(density+core*(.44+uSmall*.05))*reveal*mix(1.,.60,uSmall));
    }`
  });
@@ -106,6 +107,7 @@ export function createIllustrationDetails(world,time){
     uniform float uTime;uniform float uLayer;varying vec2 vUv;
     void main(){vUv=uv;vec3 p=ribbonPoint(uv.y,uv.x-.5,uLayer,uTime);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
    fragmentShader:/* glsl */`
+    ${crownTransitionGLSL}
     uniform float uTime;uniform float uLayer;varying vec2 vUv;
     void main(){
      float across=vUv.x-.5,edge=pow(max(0.,1.-abs(across)*2.),.7);
@@ -117,8 +119,8 @@ export function createIllustrationDetails(world,time){
      vec3 rim=mix(vec3(.66,.24,1.1),vec3(.28,.74,1.18),spectral);
      rim=mix(rim,vec3(1.35,.86,.43),pow(.5+.5*cos(vUv.y*43.+uLayer),12.)*.45);
      vec3 col=mix(rim,vec3(1.25,1.08,1.40),core*.65);
-     float fade=smoothstep(7.,10.7,uTime)*smoothstep(0.,.03,vUv.y)*(1.-smoothstep(.96,1.,vUv.y));
-     gl_FragColor=vec4(col,edge*(.055+thread*.10+core*.065+travelling*.035)*flow*fade);
+     float fade=crownRibbonLight(vUv.y,uTime)*smoothstep(0.,.015,vUv.y);
+     gl_FragColor=vec4(col*(1.+crownFlash(uTime)),edge*(.09+thread*.14+core*.09+travelling*.035)*flow*fade);
     }`
   });
   world.add(new THREE.Mesh(ribbonGeometry,material));
@@ -167,7 +169,10 @@ export function createIllustrationDetails(world,time){
   clusters.rotation.z=-t*.065;
   const clusterReveal=THREE.MathUtils.smoothstep(t,5.,9.);
   for(const {star,phase} of clusterStars)star.material.opacity=clusterReveal*(.38+.32*Math.pow(.5+.5*Math.sin(t*.65+phase),3.));
-  smallDust.children[0].material.opacity=THREE.MathUtils.smoothstep(t,10.,12.)*.24;
+  const crown=getCrownState(t);
+  miniature.visible=crown.galaxy>0.;smallDust.visible=crown.galaxy>0.;
+  miniature.scale.setScalar(.65+.35*crown.galaxy);
+  smallDust.children[0].material.opacity=crown.galaxy*.24;
   smallDust.rotation.z=miniature.rotation.z+t*.035;
  }};
 }
