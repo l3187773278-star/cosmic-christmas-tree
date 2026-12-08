@@ -4,10 +4,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { startGestures } from './gestures.js?v=1.9';
-import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=1.9';
+import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=2.0';
 import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9';
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
 import { createBigBang } from './big-bang.js?v=1.9';
+
+import { createPhotoGalaxy } from './photo-galaxy.js?v=2.0';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -15,6 +17,7 @@ renderer.setClearColor(0x000000); renderer.setPixelRatio(Math.min(devicePixelRat
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.03;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
+const photoGalaxy = createPhotoGalaxy(scene);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .1, 220);
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), .80, .40, .65); composer.addPass(bloom); composer.addPass(new OutputPass());
@@ -44,7 +47,7 @@ const nebula = new THREE.Mesh(new THREE.SphereGeometry(105,24,16),new THREE.Shad
   float warm=pow(smoothstep(.43,.76,fbm(p*1.4+vec3(3.,11.,8.))),3.);
   colour=mix(colour,vec3(.40,.20,.07),warm*.65);
   float reveal=smoothstep(.8,5.,uTime)*smoothstep(.32,1.,uElapsed);
-  vec3 radiance=colour*(density*.24+pow(density,2.)*.30)*reveal;
+  vec3 radiance=colour*(density*.55+pow(density,2.)*.65)*reveal;
   gl_FragColor=vec4(radiance,1.);
  }`
 }));nebula.renderOrder=-20;scene.add(nebula);
@@ -195,14 +198,43 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-1.9-big-bang',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.0-photo-galaxy',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
  const requestedTime=Number(params.get('time'));
  if(Number.isFinite(requestedTime))holdTime=Math.max(0,requestedTime);
 }
-const actions={pause(){runtime.paused=!runtime.paused;},replay(){runtime.time=0;runtime.paused=false;},rotate(dx,dy){targetYaw+=dx;targetPitch=THREE.MathUtils.clamp(targetPitch+dy,-.6,.6);},zoom(dy){targetZoom=THREE.MathUtils.clamp(targetZoom+dy,-8,12);}};
+let galleryOpen = inspect && params.get('gallery') === '1';
+let galleryBlend = galleryOpen ? 1 : 0;
+let galleryZoom = 0;
+function leaveGallery(){
+ galleryOpen=false;
+ targetZoom=galleryZoom=0;
+ photoGalaxy.reset();
+}
+const actions={
+ pause(){
+  if(galleryOpen){if(!photoGalaxy.back())leaveGallery();}
+  else runtime.paused=!runtime.paused;
+ },
+ replay(){
+  if(galleryOpen){photoGalaxy.select();return;}
+  runtime.time=0;
+  runtime.paused=false;
+  targetZoom=0;
+ },
+ rotate(dx,dy){
+  if(galleryOpen){photoGalaxy.move(dx);return;}
+  targetYaw+=dx;
+  targetPitch=THREE.MathUtils.clamp(targetPitch+dy,-.6,.6);
+ },
+ zoom(delta){
+  if(galleryOpen){galleryZoom=THREE.MathUtils.clamp(galleryZoom+delta,-2,4);if(galleryZoom>=4)leaveGallery();return;}
+  targetZoom=THREE.MathUtils.clamp(targetZoom+delta,-8,12);
+  if(targetZoom<=-7.4&&getCrownState(getSceneTime(runtime.time)).galaxy>=1)galleryOpen=true;
+ },
+};
 function render(dt){
  if(holdTime!==null)runtime.time=holdTime; else if(!runtime.paused)runtime.time+=dt;
  const elapsed=runtime.time,t=getSceneTime(elapsed);runtime.sceneTime=t;
@@ -211,7 +243,14 @@ function render(dt){
  const reveal=THREE.MathUtils.smoothstep(t,6,13); const orbit=.20*Math.sin(t*.10)*(1-THREE.MathUtils.smoothstep(t,13,15));
  const distance=THREE.MathUtils.lerp(25,24.,reveal)+runtime.zoom;
  camera.position.set(Math.sin(orbit+runtime.yaw)*distance,3.1+runtime.pitch*12,Math.cos(orbit+runtime.yaw)*distance);
- camera.lookAt(0,THREE.MathUtils.lerp(0,.85,reveal),0);
+ galleryBlend=THREE.MathUtils.lerp(galleryBlend,galleryOpen?1:0,1-Math.exp(-dt*3));
+ const galleryDistance=(14+galleryZoom)*Math.max(1, .86/camera.aspect);
+ camera.position.x*=1-galleryBlend;
+ camera.position.y=THREE.MathUtils.lerp(camera.position.y,6.65,galleryBlend);
+ camera.position.z=THREE.MathUtils.lerp(camera.position.z,galleryDistance,galleryBlend);
+ camera.lookAt(0,THREE.MathUtils.lerp(THREE.MathUtils.lerp(0,.85,reveal),6.65,galleryBlend),0);
+ world.visible=galleryBlend<.98;
+ photoGalaxy.update(galleryBlend,camera,elapsed);
  world.rotation.y=.08*Math.sin(t*.06); world.rotation.z=.012*Math.sin(t*.11);
  const intro=getIntroState(elapsed);runtime.intro=intro;
  coreGlow.material.opacity=.06+intro.flash*1.4+intro.afterglow*.35;

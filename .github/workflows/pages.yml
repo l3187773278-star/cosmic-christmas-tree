@@ -32,8 +32,8 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir _site
-          cp index.html main.js illustration-details.js crown-transition.js sequence-timing.js big-bang.js gestures.js _site/
-          cp -R vendor assets _site/
+          cp index.html main.js illustration-details.js crown-transition.js sequence-timing.js big-bang.js gestures.js photo-galaxy.js photos.json _site/
+          cp -R vendor assets photos _site/
           cp THIRD_PARTY_NOTICES.md _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v4

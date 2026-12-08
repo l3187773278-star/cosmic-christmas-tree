@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+
+export function createPhotoGalaxy(scene) {
+  const group = new THREE.Group();
+  group.position.y = 6.65;
+  group.visible = false;
+  scene.add(group);
+  const nodes = [];
+  const points = [];
+  const colors = [];
+  const color = new THREE.Color();
+  let seed = 5628;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  for (let arm = 0; arm < 4; arm++) {
+    const phase = arm * Math.PI / 2;
+    for (let i = 0; i < 5500; i++) {
+      const radius = .18 + random() * 4.4;
+      const angle = phase + radius * 1.19 + (random() - .5) * .47;
+      points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * .28);
+      color.setHSL(.73 + random() * .075, .83, .30 + random() ** 3 * .56);
+      colors.push(color.r, color.g, color.b);
+    }
+    for (let i = 0; i < 7; i++) {
+      const radius = .8 + i * .49;
+      const angle = phase + radius * 1.19;
+      const node = new THREE.Mesh(new THREE.SphereGeometry(.072, 12, 8), new THREE.MeshBasicMaterial({color: 0xb693ff}));
+      node.position.set(radius * Math.cos(angle), radius * Math.sin(angle), .19);
+      group.add(node);
+      nodes.push(node);
+    }
+  }
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 64;
+  const ctx = glow.getContext('2d');
+  const gradient = ctx.createRadialGradient(32,32,0,32,32,32);
+  gradient.addColorStop(0,'white');
+  gradient.addColorStop(.24,'rgba(255,255,255,.65)');
+  gradient.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0,0,64,64);
+  const map = new THREE.CanvasTexture(glow);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  group.add(new THREE.Points(geometry,new THREE.PointsMaterial({
+    map,vertexColors:true,size:.073,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,
+  })));
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({map,color:0xb375ff,blending:THREE.AdditiveBlending,depthWrite:false}));
+  core.scale.setScalar(2.2);
+  group.add(core);
+
+  const image = new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false,depthWrite:false}));
+  image.renderOrder = 100;
+  image.visible = false;
+  scene.add(image);
+  const loader = new THREE.TextureLoader();
+  let textures = [];
+  let selected = 0;
+  let open = false;
+  let turn = 0;
+  let swipe = 0;
+  const projected = new THREE.Vector3();
+  fetch(new URL('./photos.json',import.meta.url)).then(response => response.json()).then(entries => {
+    textures = entries.slice(0,nodes.length).map(path => {
+      if (typeof path !== 'string' || !path.startsWith('./photos/')) return null;
+      const url = new URL(path,import.meta.url);
+      if (!url.pathname.startsWith(new URL('./photos/',import.meta.url).pathname)) return null;
+      return loader.load(url.href,texture => {texture.colorSpace = THREE.SRGBColorSpace;},undefined,() => {});
+    });
+  }).catch(() => {});
+  return {
+    move(dx){ if(open)return; turn += dx * .75; swipe += dx; if(Math.abs(swipe)>.24){selected=(selected+(swipe>0?1:-1)+nodes.length)%nodes.length;swipe=0;} },
+    select(){ if(open){open=false;return;} const texture=textures[selected]; if(texture?.image){image.material.map=texture; image.material.needsUpdate=true;open=true;} },
+    back(){ if(!open)return false;open=false;return true; },
+    reset(){open=false;selected=0;turn=swipe=0;},
+    update(amount,camera,time){
+      group.visible=amount>.02;
+      group.scale.setScalar(THREE.MathUtils.lerp(.14,1,amount));
+      group.rotation.z=turn+time*.025;
+      group.updateMatrixWorld(true);
+      nodes.forEach((node,index)=>{
+        node.material.color.setHex(index===selected?0xffffff:textures[index]?.image?0xe7b4ff:0xb693ff);
+        node.scale.setScalar(index===selected?1.8+.22*Math.sin(time*5):1);
+      });
+      image.visible=open&&amount>.95;
+      if(image.visible){
+        camera.getWorldDirection(projected);
+        image.position.copy(camera.position).addScaledVector(projected,4);
+        const photo=image.material.map.image;
+        const aspect=photo.width/photo.height;
+        const width=Math.min(2.65,2.65*camera.aspect,2.1*aspect);
+        image.scale.set(width,width/aspect,1);
+      }
+    },
+  };
+}
