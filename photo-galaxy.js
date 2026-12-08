@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseGalaxyMaterial } from './illustration-details.js?v=2.6';
+import { baseGalaxyMaterial } from './illustration-details.js?v=2.7';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();
@@ -53,7 +53,7 @@ export function createPhotoGalaxy(scene) {
     map,vertexColors:true,size:.080,transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending,
   })));
   const core = new THREE.Sprite(new THREE.SpriteMaterial({map,color:0xb375ff,blending:THREE.AdditiveBlending,depthWrite:false}));
-  core.scale.setScalar(1.75);
+  core.scale.setScalar(1.22);
   group.add(core);
 
   const image = new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false,depthWrite:false}));
