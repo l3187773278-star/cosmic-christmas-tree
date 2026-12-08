@@ -1,0 +1,9 @@
+* text=auto
+*.js text eol=lf
+*.mjs text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.py text eol=lf
+*.wasm binary
+*.task binary
