@@ -25,10 +25,11 @@ export class GestureState {
 export async function startGestures(actions, report) {
   let stream, recognizer, video, timer, stopped = false;
   const state = new GestureState(actions);
-  const stop = () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); recognizer?.close(); video?.remove(); };
+  const stop = () => { removeEventListener('pagehide', stop); stopped = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); recognizer?.close(); video?.remove(); };
   addEventListener('pagehide', stop, { once: true });
   try {
     report({ camera: 'requesting', tracking: false });
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access requires a secure, camera-enabled browser context.');
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user', frameRate: { ideal: 24, max: 30 } }, audio: false });
     if (stopped) { stream.getTracks().forEach(t => t.stop()); return stop; }
     video = document.createElement('video'); video.muted = true; video.autoplay = true; video.playsInline = true; video.srcObject = stream; document.body.append(video); await video.play();
@@ -36,7 +37,11 @@ export async function startGestures(actions, report) {
     const vision = await FilesetResolver.forVisionTasks(new URL('./vendor/vision/wasm', import.meta.url).href);
     recognizer = await GestureRecognizer.createFromOptions(vision, { baseOptions: { modelAssetPath: new URL('./assets/gesture_recognizer.task', import.meta.url).href, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .6, minTrackingConfidence: .6 });
     if (stopped) { recognizer.close(); return stop; }
-    report({ camera: 'ready', tracking: false });
+    report({ camera: 'ready', tracking: false, error: null });
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      report({ camera: 'unavailable', tracking: false, error: 'Camera stream ended.' });
+      stop();
+    }, { once: true });
     let last = -1;
     const detect = () => {
       if (stopped) return;

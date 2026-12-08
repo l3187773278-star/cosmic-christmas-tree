@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGestures } from './gestures.js?v=1.9';
+import { startGestures } from './gestures.js?v=2.2';
 import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=2.1';
 import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9';
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
@@ -198,14 +198,14 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.1-photo-galaxy',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.2-photo-galaxy',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
  const requestedTime=Number(params.get('time'));
  if(Number.isFinite(requestedTime))holdTime=Math.max(0,requestedTime);
 }
-let galleryOpen = inspect && params.get('gallery') === '1';
+let galleryOpen = params.get('gallery') === '1';
 let galleryBlend = galleryOpen ? 1 : 0;
 let galleryZoom = 0;
 function leaveGallery(){
@@ -275,8 +275,20 @@ addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);composer
 addEventListener('error',e=>runtime.errors.push(e.message));
 addEventListener('unhandledrejection',e=>runtime.errors.push(String(e.reason)));
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();runtime.errors.push('WebGL context lost');});
-if(params.get('camera')!=='0')startGestures(actions,data=>{Object.assign(runtime,data);if(data.error)console.warn('Gesture controller:',data.error);});
-else runtime.camera='disabled-for-inspection';
+if(inspect && params.get('camera')==='0'){
+ runtime.camera='disabled-for-inspection';
+}else{
+ const connectCamera=()=>{
+  if(!['not-started','unavailable','inference-error'].includes(runtime.camera))return;
+  startGestures(actions,data=>{
+   Object.assign(runtime,data);
+   if(data.error)console.warn('Gesture controller:',data.error);
+  });
+ };
+ // A click supplies browser activation if autoplay or the initial request was blocked.
+ addEventListener('click',connectCamera);
+ connectCamera();
+}
 if(inspect){
  const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
  window.treeTest={state:runtime,actions,rendererInfo:{three:THREE.REVISION,webgl:gl.getParameter(gl.VERSION),gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),dpr:renderer.getPixelRatio()},
