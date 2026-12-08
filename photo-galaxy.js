@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseGalaxyMaterial } from './illustration-details.js?v=2.5';
+import { baseGalaxyMaterial } from './illustration-details.js?v=2.6';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();

@@ -95,11 +95,22 @@ export function baseGalaxyMaterial(time, photo=false){
     col=mix(col,mix(gold,vec3(1.55,.91,2.0),uPhoto),core*.90);
     float reveal=smoothstep(4.,8.,uTime),gain=mix(1.15,1.85,smoothstep(6.3,10.8,uTime));
     float nearSide=smoothstep(-12.,14.,vNear);
-    float broadCloud=pow(max(0.,cos(phase-.24)),2.4);
-    float wisps=noise(p*31.+cloud*4.);
-    float clouds=broadCloud*envelope*(.15+.36*cloud)*smoothstep(.16,.78,wisps);
-    float photoLight=(density*(1.25+nearSide*.95)+clouds*(.55+nearSide*.75)+halo+core*.52);
-    vec3 photoColor=mix(col,vec3(.61,.34,1.38),broadCloud*.32);
+    float drift=noise(p*7.+vec2(8.,3.));
+    float width=mix(.48,1.30,smoothstep(.18,.83,drift))*(.82+nearSide*.36);
+    float bentPhase=phase+(drift-.5)*.80;
+    float crossArm=atan(sin(bentPhase),cos(bentPhase));
+    float cloudBand=exp(-pow((crossArm-.18)/width,2.));
+    float billows=noise(p*28.+vec2(drift*5.,cloud*3.));
+    float clouds=cloudBand*(.21+smoothstep(.20,.83,billows)*.92);
+    float channel=crossArm+.16+(cloud-.5)*.55;
+    float darkLane=exp(-pow(channel/(.14+drift*.15),2.));
+    float threads=pow(.5+.5*cos(crossArm*16.+drift*9.+cloud*7.),8.);
+    float branch=exp(-pow((crossArm-1.1-drift*.45)/.34,2.));
+    float flares=pow(smoothstep(.53,.92,clumps),2.5)*cloudBand;
+    float armLight=(clouds*(1.-darkLane*.91)+threads*cloudBand*.19+branch*billows*.18+flares*.55)*envelope;
+    float photoLight=armLight*(.95+nearSide*1.2)+halo+core*.45;
+    vec3 photoColor=mix(vec3(.40,.16,.88),vec3(.87,.71,1.50),clamp(billows*.65+flares,0.,1.));
+    photoColor=mix(photoColor,vec3(1.55,.91,2.0),core*.82);
     gl_FragColor=vec4(mix(col,photoColor,uPhoto),mix((density*gain+halo+core*.34)*reveal,photoLight,uPhoto));
    }`
  });
