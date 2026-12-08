@@ -9,7 +9,7 @@ import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9'
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
 import { createBigBang } from './big-bang.js?v=1.9';
 
-import { createPhotoGalaxy } from './photo-galaxy.js?v=2.3';
+import { createPhotoGalaxy } from './photo-galaxy.js?v=2.4';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -198,7 +198,7 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.3-photo-galaxy',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.4-photo-galaxy',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
@@ -206,7 +206,14 @@ if(inspect&&params.has('time')){
  if(Number.isFinite(requestedTime))holdTime=Math.max(0,requestedTime);
 }
 let galleryOpen = params.get('gallery') === '1';
-let galleryBlend = galleryOpen ? 1 : 0;
+if(galleryOpen)runtime.time=11;
+let galleryProgress=0;
+const transitionEffects=new THREE.Group();
+transitionEffects.position.y=6.65;
+scene.add(transitionEffects);
+const transitionClock={value:0};
+const galaxyBurst=createBigBang(transitionEffects,transitionClock);
+const previewProgress=inspect&&params.has('transition')?Number(params.get('transition')):null;
 let galleryZoom = 0;
 function leaveGallery(){
  galleryOpen=false;
@@ -243,13 +250,23 @@ function render(dt){
  const reveal=THREE.MathUtils.smoothstep(t,6,13); const orbit=.20*Math.sin(t*.10)*(1-THREE.MathUtils.smoothstep(t,13,15));
  const distance=THREE.MathUtils.lerp(25,24.,reveal)+runtime.zoom;
  camera.position.set(Math.sin(orbit+runtime.yaw)*distance,3.1+runtime.pitch*12,Math.cos(orbit+runtime.yaw)*distance);
- galleryBlend=THREE.MathUtils.lerp(galleryBlend,galleryOpen?1:0,1-Math.exp(-dt*3));
+ const direction=galleryOpen?1:-1;
+ galleryProgress=THREE.MathUtils.clamp(galleryProgress+direction*Math.min(dt,.05)/3.8,0,1);
+ if(Number.isFinite(previewProgress))galleryProgress=THREE.MathUtils.clamp(previewProgress,0,1);
+ const galleryBlend=THREE.MathUtils.smoothstep(galleryProgress,0,1);
+ transitionClock.value=.32+galleryProgress*1.79;
+ transitionEffects.visible=galleryProgress>0&&galleryProgress<1;
+ galaxyBurst.update(transitionClock.value);
  const galleryDistance=(29+galleryZoom*1.8)*Math.max(1, .94/camera.aspect);
  camera.position.x*=1-galleryBlend;
  camera.position.y=THREE.MathUtils.lerp(camera.position.y,6.65+galleryDistance*.31,galleryBlend);
  camera.position.z=THREE.MathUtils.lerp(camera.position.z,galleryDistance,galleryBlend);
  camera.lookAt(0,THREE.MathUtils.lerp(THREE.MathUtils.lerp(0,.85,reveal),6.65,galleryBlend),0);
- world.visible=galleryBlend<.98;
+ const treeScale=1-THREE.MathUtils.smoothstep(galleryBlend,0,.88);
+ world.visible=treeScale>.012;
+ world.scale.setScalar(Math.max(.001,treeScale));
+ world.position.y=6.65*(1-treeScale);
+ world.position.z=-6*galleryBlend;
  photoGalaxy.update(galleryBlend,camera,elapsed);
  world.rotation.y=.08*Math.sin(t*.06); world.rotation.z=.012*Math.sin(t*.11);
  const intro=getIntroState(elapsed);runtime.intro=intro;

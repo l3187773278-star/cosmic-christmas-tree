@@ -8,7 +8,14 @@ export function createPhotoGalaxy(scene) {
   scene.add(group);
   const disk = new THREE.Mesh(new THREE.CircleGeometry(4.65,160),baseGalaxyMaterial({value:0},true));
   group.add(disk);
-  const nodes = [];
+  const photoCount = 28;
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1,64,40),new THREE.ShaderMaterial({
+    uniforms:{uOpacity:{value:0}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    vertexShader:`varying vec3 n;varying vec3 v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
+    fragmentShader:`uniform float uOpacity;varying vec3 n;varying vec3 v;void main(){float rim=pow(1.-abs(dot(normalize(n),normalize(v))),4.);gl_FragColor=vec4(.68,.49,1.,rim*uOpacity);}`,
+  }));
+  shell.position.y=6.65;
+  scene.add(shell);
   const points = [];
   const colors = [];
   const color = new THREE.Color();
@@ -26,14 +33,7 @@ export function createPhotoGalaxy(scene) {
       color.setHSL(.73 + random() * .075, .83, .30 + random() ** 3 * .56);
       colors.push(color.r, color.g, color.b);
     }
-    for (let i = 0; i < 7; i++) {
-      const radius = .8 + i * .49;
-      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5;
-      const node = new THREE.Mesh(new THREE.SphereGeometry(.072, 12, 8), new THREE.MeshBasicMaterial({color: 0xb693ff}));
-      node.position.set(radius * Math.cos(angle), radius * Math.sin(angle), .19);
-      group.add(node);
-      nodes.push(node);
-    }
+
   }
   const glow = document.createElement('canvas');
   glow.width = glow.height = 64;
@@ -67,7 +67,7 @@ export function createPhotoGalaxy(scene) {
   let swipe = 0;
   const projected = new THREE.Vector3();
   fetch(new URL('./photos.json',import.meta.url)).then(response => response.json()).then(entries => {
-    textures = entries.slice(0,nodes.length).map(path => {
+    textures = entries.slice(0,photoCount).map(path => {
       if (typeof path !== 'string' || !path.startsWith('./photos/')) return null;
       const url = new URL(path,import.meta.url);
       if (!url.pathname.startsWith(new URL('./photos/',import.meta.url).pathname)) return null;
@@ -75,20 +75,21 @@ export function createPhotoGalaxy(scene) {
     });
   }).catch(() => {});
   return {
-    move(dx){ if(open)return; turn += dx * .75; swipe += dx; if(Math.abs(swipe)>.24){selected=(selected+(swipe>0?1:-1)+nodes.length)%nodes.length;swipe=0;} },
+    move(dx){ if(open)return; turn += dx * .75; swipe += dx; if(Math.abs(swipe)>.24){selected=(selected+(swipe>0?1:-1)+photoCount)%photoCount;swipe=0;} },
     select(){ if(open){open=false;return;} const texture=textures[selected]; if(texture?.image){image.material.map=texture; image.material.needsUpdate=true;open=true;} },
     back(){ if(!open)return false;open=false;return true; },
-    reset(){open=false;selected=0;turn=swipe=0;},
+    reset(){open=false;selected=0;swipe=0;},
     update(amount,camera,time){
       group.visible=amount>.02;
-      group.scale.setScalar(THREE.MathUtils.lerp(.18,2.55,amount));
+      group.scale.setScalar(THREE.MathUtils.lerp(.16,4.65,amount));
       group.rotation.x=-Math.PI/2+.13;
       group.rotation.z=turn+time*.025;
       group.updateMatrixWorld(true);
-      nodes.forEach((node,index)=>{
-        node.material.color.setHex(index===selected?0xffffff:textures[index]?.image?0xe7b4ff:0xb693ff);
-        node.scale.setScalar(index===selected?1.8+.22*Math.sin(time*5):1);
-      });
+      const cameraDistance=camera.position.distanceTo(shell.position);
+      const radius=THREE.MathUtils.lerp(.84,cameraDistance*1.35,amount);
+      shell.scale.setScalar(radius);
+      shell.visible=amount>.01&&amount<.93;
+      shell.material.uniforms.uOpacity.value=.46*THREE.MathUtils.smoothstep(amount,.01,.12)*(1-THREE.MathUtils.smoothstep(radius/cameraDistance,.89,1.02));
       image.visible=open&&amount>.95;
       if(image.visible){
         camera.getWorldDirection(projected);
