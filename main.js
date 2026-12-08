@@ -9,7 +9,7 @@ import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9'
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
 import { createBigBang } from './big-bang.js?v=1.9';
 
-import { createPhotoGalaxy } from './photo-galaxy.js?v=2.8';
+import { createPhotoGalaxy } from './photo-galaxy.js?v=2.9';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -18,7 +18,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
 const photoGalaxy = createPhotoGalaxy(scene);
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .1, 220);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .1, 850);
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), .80, .40, .65); composer.addPass(bloom); composer.addPass(new OutputPass());
 const uniforms = { uTime: { value: 0 }, uElapsed: { value: 0 }, uHeight: { value: innerHeight * renderer.getPixelRatio() }, uGain: { value: 1 } };
@@ -198,7 +198,7 @@ function glowTexture(){const c=document.createElement('canvas');c.width=c.height
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.8-photo-galaxy',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-2.9-photo-galaxy',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
@@ -257,10 +257,13 @@ function render(dt){
  transitionClock.value=.32+galleryProgress*1.79;
  transitionEffects.visible=galleryProgress>0&&galleryProgress<1;
  galaxyBurst.update(transitionClock.value);
- const galleryDistance=(29+galleryZoom*1.8)*Math.max(1, .94/camera.aspect);
+ const galleryDistance=(29+galleryZoom*1.8)*Math.max(1,.94/camera.aspect);
+ // Pull back partway as the disk grows so its central arms remain legible.
+ const galleryRetreat=galleryDistance*6*galleryBlend**3;
+ nebula.scale.setScalar(1+4*galleryBlend);
  camera.position.x*=1-galleryBlend;
- camera.position.y=THREE.MathUtils.lerp(camera.position.y,6.65+galleryDistance*.31,galleryBlend);
- camera.position.z=THREE.MathUtils.lerp(camera.position.z,galleryDistance,galleryBlend);
+ camera.position.y=THREE.MathUtils.lerp(camera.position.y,6.65+(galleryDistance+galleryRetreat)*.31,galleryBlend);
+ camera.position.z=THREE.MathUtils.lerp(camera.position.z,galleryDistance+galleryRetreat,galleryBlend);
  camera.lookAt(0,THREE.MathUtils.lerp(THREE.MathUtils.lerp(0,.85,reveal),6.65,galleryBlend),0);
  const treeScale=1-THREE.MathUtils.smoothstep(galleryBlend,0,.88);
  world.visible=treeScale>.012;

@@ -82,7 +82,12 @@ export function createPhotoGalaxy(scene) {
     reset(){open=false;selected=0;swipe=0;},
     update(amount,camera,time){
       group.visible=amount>.02;
-      group.scale.setScalar(THREE.MathUtils.lerp(.16,5.45,amount));
+      // Grow from the existing orb size to twenty times the previous disk diameter.
+      const previousRadiusScale = 5.45;
+      const size = THREE.MathUtils.lerp(.16,previousRadiusScale,amount);
+      const diskScale=size*THREE.MathUtils.lerp(1,20,amount**2);
+      group.scale.set(diskScale,diskScale,Math.min(diskScale,15));
+      core.scale.setScalar(1.22/(1+amount*2));
       group.rotation.x=-Math.PI/2+.13;
       group.rotation.z=turn+time*.025;
       group.updateMatrixWorld(true);
