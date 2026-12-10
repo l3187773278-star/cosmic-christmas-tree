@@ -123,7 +123,11 @@ export function baseGalaxyMaterial(time, photo=false){
       +diffuse+bar*(.20+billows*.22)+bulge*.46+grain*.19*diskGlow;
     vec3 photoColor=mix(vec3(.18,.07,.65),vec3(.67,.46,1.48),clamp(billows*.44+flares+clusters,0.,1.));
     photoColor=mix(photoColor,vec3(1.18,.82,1.04),max(bar*.68,bulge*.82));
-    gl_FragColor=vec4(mix(col,photoColor,uPhoto),mix((density*gain+halo+core*.34)*reveal,photoLight,uPhoto));
+    float pulse=.5+.5*sin(uTime*.64);
+    float nucleus=exp(-r*r*280.);
+    vec3 baseColour=mix(col,vec3(1.80,1.22,.74),nucleus*.75);
+    float baseLight=(density*gain+halo+core*.34+nucleus*(.24+.07*pulse))*reveal;
+    gl_FragColor=vec4(mix(baseColour,photoColor,uPhoto),mix(baseLight,photoLight,uPhoto));
    }`
  });
 }
@@ -148,12 +152,16 @@ export function createIllustrationDetails(world,time){
      float spectral=.5+.5*sin(vUv.y*31.+uLayer*2.4);
      vec3 rim=mix(vec3(.66,.24,1.1),vec3(.28,.74,1.18),spectral);
      rim=mix(rim,vec3(1.35,.86,.43),pow(.5+.5*cos(vUv.y*43.+uLayer),12.)*.45);
+     float crest=across-.21-.075*sin(vUv.y*19.-uTime*.20+uLayer);
+     float selvedge=exp(-crest*crest*2100.);
+     float glint=pow(.5+.5*cos(vUv.y*31.-uTime*.64+uLayer*2.1),6.);
      vec3 col=mix(rim,vec3(1.25,1.08,1.40),core*.65);
+     col=mix(col,vec3(1.68,1.17,.76),selvedge*(.36+.56*glint));
      float ascent=crownRibbonLight(vUv.y,uTime)*(1.-step(1.5,uLayer));
      float wrapped=crownWrapLight(vUv.y,uTime,uLayer);
      float fade=(ascent+wrapped)*smoothstep(0.,.015,vUv.y);
      float leading=crownWrapHead(vUv.y,uTime,uLayer)*step(14.5,uTime);
-     gl_FragColor=vec4(col*(1.+crownFlash(uTime)+leading*.35),edge*(.09+thread*.14+core*.09+travelling*.035)*flow*fade);
+     gl_FragColor=vec4(col*(1.+crownFlash(uTime)+leading*.35),edge*(.08+thread*.14+core*.09+travelling*.035+selvedge*(.19+.21*glint))*flow*fade);
     }`
   });
   world.add(new THREE.Mesh(ribbonGeometry,material));

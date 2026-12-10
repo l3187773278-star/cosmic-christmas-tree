@@ -4,12 +4,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { startGestures } from './gestures.js?v=2.8';
-import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=3.4';
+import { treeShapeGLSL, ribbonShapeGLSL, createIllustrationDetails } from './illustration-details.js?v=3.4-nebula1';
 import { crownTransitionGLSL, getCrownState } from './crown-transition.js?v=1.9';
 import { getSceneTime, getIntroState } from './sequence-timing.js?v=1.9';
 import { createBigBang } from './big-bang.js?v=1.9';
 
-import { createPhotoGalaxy } from './photo-galaxy.js?v=3.4';
+import { createPhotoGalaxy } from './photo-galaxy.js?v=3.4-nebula1';
 
 const params = new URLSearchParams(location.search), inspect = params.get('inspect') === '1';
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: inspect });
@@ -36,18 +36,28 @@ const nebula = new THREE.Mesh(new THREE.SphereGeometry(105,24,16),new THREE.Shad
  mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  float fbm(vec3 p){float s=0.,a=.55;for(int i=0;i<4;i++){s+=noise3(p)*a;p=p*2.07+vec3(7.1,3.2,5.6);a*=.48;}return s;}
  void main(){
-  vec3 d=normalize(vSky),p=d*8.;float t=uTime*.002;
-  float cloud=fbm(p+vec3(t,0.,0.));
-  float filament=fbm(p*2.6+vec3(cloud*2.,1.7,5.));
-  float lane=exp(-abs(d.y+.20*d.x+.055*sin(d.x*7.+d.z*3.))*13.);
-  float patches=smoothstep(.37,.72,cloud)*smoothstep(.32,.72,filament);
-  float density=lane*patches;
-  float cold=fbm(p*.6+vec3(8.,2.,0.));
-  vec3 colour=mix(vec3(.16,.08,.32),vec3(.08,.20,.38),smoothstep(.42,.7,cold));
-  float warm=pow(smoothstep(.43,.76,fbm(p*1.4+vec3(3.,11.,8.))),3.);
-  colour=mix(colour,vec3(.40,.20,.07),warm*.65);
-  float reveal=smoothstep(.8,5.,uTime)*smoothstep(.32,1.,uElapsed);
-  vec3 radiance=colour*(density*.55+pow(density,2.)*.65)*reveal;
+  vec3 d=normalize(vSky);float t=uTime*.012;
+  vec3 p=d*8.+vec3(t*.42,-t*.17,t*.30);
+  float gas=fbm(p+vec3(2.4,5.1,1.8));
+  float billow=fbm(p*2.65+vec3(gas*2.3,1.7,5.));
+  float grain=noise3(p*28.+billow*2.);
+  // A tilted great circle keeps the Milky Way continuous when orbiting the tree.
+  float lat=dot(d,normalize(vec3(-.34,1.,.025)))+.035*sin(d.x*6.+d.z*3.+t*.2);
+  float bend=lat+(gas-.49)*.085;
+  float band=exp(-abs(bend)*19.);
+  float ridge=bend+.018+(billow-.5)*.070;
+  float dark=exp(-ridge*ridge*2600.);
+  float knots=smoothstep(.34,.76,billow)*(.22+.78*grain);
+  float seam=exp(-abs(ridge-.033)*45.)*knots;
+  // Thin folded wisps at the sides, leaving a dark window behind the trunk.
+  float sides=smoothstep(.10,.56,abs(d.x));
+  float fold=abs(gas-.51+.12*sin(d.y*8.+d.x*5.-t*.28));
+  float lace=exp(-fold*43.)*sides*(.25+.75*billow);
+  float contrast=mix(.58,1.,sides);
+  vec3 diffuse=mix(vec3(.10,.045,.24),vec3(.17,.24,.51),billow);
+  vec3 silver=mix(vec3(.56,.46,.86),vec3(1.16,.83,.57),smoothstep(.42,.69,gas));
+  vec3 radiance=(diffuse*band*(.32+billow*.85)*(1.-dark*.78)+silver*(band*knots*.58+seam*.64)*(1.-dark*.80)+vec3(.36,.16,.62)*lace*.48)*contrast;
+  radiance*=smoothstep(.8,5.,uTime)*smoothstep(.32,1.,uElapsed);
   gl_FragColor=vec4(radiance,1.);
  }`
 }));nebula.renderOrder=-20;scene.add(nebula);
@@ -191,14 +201,14 @@ const bigBang=createBigBang(world,uniforms.uElapsed);
 const orb=new THREE.Mesh(new THREE.SphereGeometry(.86,48,32),new THREE.ShaderMaterial({
  uniforms:{uTime:uniforms.uTime},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
  vertexShader:`varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
- fragmentShader:`uniform float uTime;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),3.);float a=smoothstep(12.25,13.7,uTime);gl_FragColor=vec4(vec3(.45,.6,1.),f*.23*a);}`
+ fragmentShader:`uniform float uTime;varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.-abs(dot(n,normalize(vV))),3.);float a=smoothstep(12.25,13.7,uTime);float rimLight=.5+.5*dot(n,normalize(vec3(-.65,.7,.18)));vec3 edge=mix(vec3(.49,.54,1.12),vec3(1.55,1.04,.65),rimLight*rimLight);gl_FragColor=vec4(edge,f*(.32+rimLight*.18)*a);}`
 })); orb.position.y=6.65; world.add(orb);
 
 function glowTexture(){const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');const g=ctx.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,250,239,1)');g.addColorStop(.05,'rgba(212,213,255,.9)');g.addColorStop(.22,'rgba(112,105,255,.2)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);}
 const glow=glowTexture();
 function sprite(y,sx,sy,color){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.y=y;s.scale.set(sx,sy,1);world.add(s);return s;}
 const topGlow=sprite(6.65,1.,1.,0xffe9dc),topStreak=sprite(6.65,3.,.07,0xc8a9ed),coreGlow=sprite(0,1.3,1.3,0xffedcf),coreStreak=sprite(0,12,.10,0xd3b7ee);
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-3.4-photo-galaxy',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount:counts.reduce((a,b)=>a+b,0)+4500,seed:19761207,version:'release-3.4-photo-galaxy',visualRevision:'nebula1',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
