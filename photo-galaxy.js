@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseGalaxyMaterial } from './illustration-details.js?v=2.7';
+import { baseGalaxyMaterial } from './illustration-details.js?v=3.3';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();
@@ -29,7 +29,7 @@ export function createPhotoGalaxy(scene) {
     for (let i = 0; i < 10500; i++) {
       const radius = .18 + Math.sqrt(random()) * 4.65;
       const drift = random();
-      const angle = -phase - Math.log(radius * 6.25 / 4.65 + .4) * 3.5 + (random() - .5) * (.27 + drift ** 4 * 1.3);
+      const angle = -phase - 3 * Math.log((radius / 4.65 + .08) / .24) + (random() - .5) * (.27 + drift ** 4 * 1.3);
       points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * (.25 + drift ** 4 * .85));
       color.setHSL(.73 + random() * .075, .83, .23 + random() ** 4 * .67);
       colors.push(color.r, color.g, color.b);
@@ -66,12 +66,12 @@ export function createPhotoGalaxy(scene) {
   const planetOrbits=Array.from({length:planetCount},(_,index)=>{
     const arm=index%4,slot=Math.floor(index/4);
     const radius=.13+4.38*(slot/31)**1.45;
-    const angle=-arm*Math.PI/2-Math.log(radius*6.25/4.65+.4)*3.5+(random()-.5)*.22;
+    const angle=-arm*Math.PI/2-3 * Math.log((radius / 4.65 + .08) / .24)+(random()-.5)*.22;
     planetSeeds[index]=random();
     return {radius,angle,size:.008+random()**2*.025,height:.22+random()*.18};
   });
   group.add(planets);
-  let planetScale=-1;
+  let planetScale=-1, previousProminence=-1;
 
   const glow = document.createElement('canvas');
   glow.width = glow.height = 64;
@@ -117,7 +117,7 @@ export function createPhotoGalaxy(scene) {
     select(){ if(open){open=false;return;} const texture=textures[selected]; if(texture?.image){image.material.map=texture; image.material.needsUpdate=true;open=true;} },
     back(){ if(!open)return false;open=false;return true; },
     reset(){open=false;selected=0;swipe=0;},
-    update(amount,camera,time){
+    update(amount,camera,time,zoom){
       group.visible=amount>.02;
       // Grow from the existing orb size to twenty times the previous disk diameter.
       const previousRadiusScale = 5.45;
@@ -126,9 +126,11 @@ export function createPhotoGalaxy(scene) {
       const depthScale=Math.min(diskScale,15);
       group.scale.set(diskScale,diskScale,depthScale);
       planets.visible=amount>.65;
-      if(planets.visible&&diskScale!==planetScale){
+      const prominence=.15+.85*THREE.MathUtils.smoothstep(-zoom,7,24);
+      if(planets.visible&&(diskScale!==planetScale||prominence!==previousProminence)){
         planetScale=diskScale;
-        const emergence=THREE.MathUtils.smoothstep(amount,.65,.98);
+        previousProminence=prominence;
+        const emergence=THREE.MathUtils.smoothstep(amount,.65,.98)*prominence;
         planetOrbits.forEach(({radius,angle,size,height},index)=>{
           planetTransform.position.set(radius*Math.cos(angle),radius*Math.sin(angle),height);
           planetTransform.scale.set(size*emergence,size*emergence,size*emergence*diskScale/depthScale);
@@ -137,7 +139,7 @@ export function createPhotoGalaxy(scene) {
         });
         planets.instanceMatrix.needsUpdate=true;
       }
-      core.scale.setScalar(1.22/(1+amount*2));
+      core.scale.setScalar(1.22/(1+amount*4));
       group.rotation.x=-Math.PI/2+.13;
       group.rotation.z=turn+time*.025;
       group.updateMatrixWorld(true);

@@ -76,7 +76,8 @@ export function baseGalaxyMaterial(time, photo=false){
     vec2 p=(vUv-.5)*2.;float r=length(p);if(r>1.)discard;
     float a=atan(-p.y,p.x)-uTime*.065*(1.-uPhoto);
     float cloud=noise(p*19.+vec2(noise(p*7.)*3.));
-    float phase=mix(3.,4.,uPhoto)*(a-log(r*6.25+.4)*3.5)+(cloud-.5)*.52;
+    float winding=a-3.0*log((r+.08)/.24);
+    float phase=mix(3.*(a-log(r*6.25+.4)*3.5),4.*winding,uPhoto)+(cloud-.5)*.52;
     float clumps=noise(p*73.+cloud*4.);
     float arm=pow(max(0.,cos(phase)),7.);
     float shoulder=pow(max(0.,cos(phase-.32)),2.);
@@ -96,8 +97,7 @@ export function baseGalaxyMaterial(time, photo=false){
     float reveal=smoothstep(4.,8.,uTime),gain=mix(1.15,1.85,smoothstep(6.3,10.8,uTime));
     float nearSide=smoothstep(-12.,14.,vNear);
     float drift=noise(p*7.+vec2(8.,3.));
-    float winding=a-log(r*6.25+.4)*3.5;
-    float dominant=pow(.5+.5*cos(winding),7.);
+    float dominant=pow(.5+.5*cos(2.*winding),3.);
     float foreground=smoothstep(.30,.88,r)*nearSide;
     float width=mix(.46,1.08,smoothstep(.18,.83,drift))*(.74+dominant*.58+foreground*.38);
     float bentPhase=phase+(drift-.5)*.80;
@@ -112,9 +112,15 @@ export function baseGalaxyMaterial(time, photo=false){
     float flares=pow(smoothstep(.53,.92,clumps),2.5)*cloudBand;
     float clusters=pow(smoothstep(.48,.85,noise(p*42.+vec2(3.,7.))),4.)*cloudBand;
     float armLight=(clouds*(1.-darkLane*.94)+threads*cloudBand*.09+branch*billows*.14+flares*.43+clusters*.65)*envelope;
-    float photoLight=armLight*(.48+nearSide*.60+dominant*.35+foreground*.55)+halo+core*.32;
+    float armStart=smoothstep(.07,.23,r);
+    float bar=exp(-pow(p.x/.205,4.)-pow(p.y/.046,2.));
+    float bulge=exp(-pow(p.x/.095,2.)-pow(p.y/.071,2.));
+    float diskGlow=exp(-r*4.7)*(1.-smoothstep(.76,1.,r));
+    float diffuse=diskGlow*(.046+cloud*.08);
+    float photoLight=armLight*armStart*(.27+nearSide*.23+dominant*.95+foreground*.22)
+      +diffuse+bar*(.20+billows*.22)+bulge*.46+grain*.19*diskGlow;
     vec3 photoColor=mix(vec3(.18,.07,.65),vec3(.67,.46,1.48),clamp(billows*.44+flares+clusters,0.,1.));
-    photoColor=mix(photoColor,vec3(1.55,.91,2.0),core*.82);
+    photoColor=mix(photoColor,vec3(1.18,.82,1.04),max(bar*.68,bulge*.82));
     gl_FragColor=vec4(mix(col,photoColor,uPhoto),mix((density*gain+halo+core*.34)*reveal,photoLight,uPhoto));
    }`
  });
