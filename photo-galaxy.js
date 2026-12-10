@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { baseGalaxyMaterial } from './illustration-details.js?v=3.3';
+import { baseGalaxyMaterial } from './illustration-details.js?v=3.4';
 
 export function createPhotoGalaxy(scene) {
   const group = new THREE.Group();
@@ -27,12 +27,13 @@ export function createPhotoGalaxy(scene) {
   for (let arm = 0; arm < 4; arm++) {
     const phase = arm * Math.PI / 2;
     for (let i = 0; i < 10500; i++) {
-      const radius = .18 + Math.sqrt(random()) * 4.65;
+      const radius = (arm%2===0?1.0:1.8) + random() * (arm%2===0?3.61:2.5);
       const drift = random();
-      const angle = -phase - 3 * Math.log((radius / 4.65 + .08) / .24) + (random() - .5) * (.27 + drift ** 4 * 1.3);
+      const angle = -phase - 1.65 * Math.log((Math.max(radius / 4.65, .225) + .08) / .305) + (random() - .5) * (.27 + drift ** 4 * 1.3);
       points.push(radius * Math.cos(angle), radius * Math.sin(angle), (random() - .5) * (.25 + drift ** 4 * .85));
       color.setHSL(.73 + random() * .075, .83, .23 + random() ** 4 * .67);
-      colors.push(color.r, color.g, color.b);
+      const intensity=arm%2===0?1:.35;
+      colors.push(color.r*intensity, color.g*intensity, color.b*intensity);
     }
 
   }
@@ -66,7 +67,7 @@ export function createPhotoGalaxy(scene) {
   const planetOrbits=Array.from({length:planetCount},(_,index)=>{
     const arm=index%4,slot=Math.floor(index/4);
     const radius=.13+4.38*(slot/31)**1.45;
-    const angle=-arm*Math.PI/2-3 * Math.log((radius / 4.65 + .08) / .24)+(random()-.5)*.22;
+    const angle=-arm*Math.PI/2-1.65 * Math.log((Math.max(radius / 4.65, .225) + .08) / .305)+(random()-.5)*.22;
     planetSeeds[index]=random();
     return {radius,angle,size:.008+random()**2*.025,height:.22+random()*.18};
   });
@@ -126,7 +127,7 @@ export function createPhotoGalaxy(scene) {
       const depthScale=Math.min(diskScale,15);
       group.scale.set(diskScale,diskScale,depthScale);
       planets.visible=amount>.65;
-      const prominence=.15+.85*THREE.MathUtils.smoothstep(-zoom,7,24);
+      const prominence=.015+.44*THREE.MathUtils.smoothstep(-zoom,11,24);
       if(planets.visible&&(diskScale!==planetScale||prominence!==previousProminence)){
         planetScale=diskScale;
         previousProminence=prominence;
