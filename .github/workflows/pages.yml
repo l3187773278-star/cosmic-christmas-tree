@@ -19,23 +19,12 @@ jobs:
       - uses: actions/checkout@v6
       - name: Check JavaScript and site resources
         run: |
-          node --check main.js
-          node --check illustration-details.js
-          node --check gestures.js
-          node --check crown-transition.js
-          node --check big-bang.js
-          node --check sequence-timing.js
+          for module in ./*.js; do node --check "$module"; done
           node scripts/check_transition.mjs
           node scripts/check_sequence.mjs
-          python3 scripts/check_site.py
+          node --test checks/gesture-state.test.mjs
+          python3 scripts/check_site.py --assemble
       - uses: actions/configure-pages@v5
-      - name: Assemble static site
-        run: |
-          mkdir _site
-          cp index.html main.js illustration-details.js crown-transition.js sequence-timing.js big-bang.js gestures.js photo-galaxy.js photos.json _site/
-          cp -R vendor assets photos _site/
-          cp THIRD_PARTY_NOTICES.md _site/
-          touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

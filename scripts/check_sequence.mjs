@@ -18,5 +18,7 @@ for(let i=0;i<=1500;i++){
 }
 for(const [elapsed] of SEQUENCE_KEYS.slice(1)){
   assert.ok(Math.abs(getSceneTime(elapsed+1e-7)-getSceneTime(elapsed-1e-7))<1e-4,'Scene clock jumped');
+  const d=1e-5,center=getSceneTime(elapsed);
+  assert.ok(Math.abs((center-getSceneTime(elapsed-d))/d-(getSceneTime(elapsed+d)-center)/d)<.002,'Scene speed changed abruptly');
 }
 console.log('Sequence passed: continuous clock, 6.7s orb, 10.7s complete wraps, bounded single opening flash.');
