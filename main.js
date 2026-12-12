@@ -342,19 +342,19 @@ let particleCount=0;
 scene.traverse(object=>{
  if(object.isPoints)particleCount+=object.geometry.getAttribute('position').count;
 });
-const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount,seed:19761207,version:'12.1-flight',crown:{},intro:{}};
+const runtime={time:0,sceneTime:0,paused:false,yaw:0,pitch:0,zoom:0,camera:'not-started',tracking:false,frames:0,fps:0,frameMs:0,errors:[],particleCount,seed:19761207,version:'12.2-opening',crown:{},intro:{}};
 let targetYaw=0,targetPitch=0,targetZoom=0,holdTime=null;
 // Deterministic screenshots work without a browser debugger connection.
 if(inspect&&params.has('time')){
  const requestedTime=Number(params.get('time'));
  if(Number.isFinite(requestedTime))holdTime=Math.max(0,requestedTime);
 }
-// An explicit, camera-free preview can replay the brief projection sequence.
-// Ordinary pages stay gesture-driven and never return on their own.
+// Only the gallery shortcut starts with a mature tree. The camera-free
+// demo uses the same cues as the full recording, starting at the big bang.
 const demo=params.get('demo')==='1';
+const demoCues={depart:12.5,returnAt:27.2,fade:40,restart:40.85};
 let galleryOpen = !demo && params.get('gallery') === '1';
-let demoHold=0;
-if(galleryOpen || demo)runtime.time=11;
+if(galleryOpen)runtime.time=11;
 let galleryProgress=0,galleryVelocity=0,playbackRate=1;
 const previewProgress=inspect&&params.has('transition')?Number(params.get('transition')):null;
 let galleryZoom = 0;
@@ -436,6 +436,23 @@ function render(dt){
  const catchUp=galleryOpen ? 1+1.8*(1-THREE.MathUtils.smoothstep(runtime.time,4.5,6.7)) : 1;
  playbackRate=THREE.MathUtils.lerp(playbackRate,catchUp,1-Math.exp(-dt*5));
  if(holdTime!==null)runtime.time=holdTime; else if(!runtime.paused)runtime.time+=dt*playbackRate;
+ if(demo && holdTime===null && !runtime.paused){
+   if(runtime.time>=demoCues.restart){
+     runtime.time-=demoCues.restart;
+     galleryProgress=galleryVelocity=0;
+     playbackRate=1;
+   }
+   const inGalaxy=runtime.time>=demoCues.depart && runtime.time<demoCues.returnAt;
+   if(inGalaxy!==galleryOpen){
+     if(inGalaxy)actions.enterGalaxy();
+     else actions.showTree();
+   }
+   // Fade the restored tree into the same black sky as the first frame.
+   const canvas=renderer.domElement;
+   if(runtime.time>demoCues.fade){
+     canvas.style.opacity=1-THREE.MathUtils.smoothstep(runtime.time,demoCues.fade,demoCues.restart);
+   }else if(canvas.style.opacity)canvas.style.opacity='';
+ }
  const elapsed=runtime.time,t=getSceneTime(elapsed);runtime.sceneTime=t;
  const crown=getCrownState(t);runtime.crown=crown;
  uniforms.uTime.value=t;uniforms.uElapsed.value=elapsed;
@@ -446,16 +463,6 @@ function render(dt){
  const fitTree=Math.max(1,1.085/camera.aspect);
  const distance=(THREE.MathUtils.lerp(25,21.12,reveal)+runtime.zoom-2.45*introPush+.29*idle*Math.sin(t*.73))*fitTree;
  camera.position.set(Math.sin(orbit+runtime.yaw)*distance,3.1+runtime.pitch*12,Math.cos(orbit+runtime.yaw)*distance);
- if(demo){
-   if(galleryProgress===(galleryOpen ? 1 : 0)){
-     demoHold+=dt;
-     if(demoHold>=(galleryOpen ? 4.8 : 1.45)){
-       if(galleryOpen)leaveGallery();
-       else actions.enterGalaxy();
-       demoHold=0;
-     }
-   }
- }
  // Integrate velocity so reversing a gesture follows through for a few frames.
  // Leave time for the last bough to drain, accelerate only in the
  // gap between the two subjects and brake before the spiral unrolls.
